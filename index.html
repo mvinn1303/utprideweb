@@ -282,6 +282,22 @@
     @media(max-width:900px){.gallery{column-count:2}}
     @media(max-width:480px){.gallery{column-gap:12px}.shot{margin-bottom:12px;border-radius:14px}}
 
+    /* ===== POP UP UCAPAN ===== */
+    .greet{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:20px;background:#071a36d9;backdrop-filter:blur(4px);opacity:0;visibility:hidden;transition:opacity .35s,visibility .35s}
+    .greet[hidden]{display:none}
+    .greet.open{opacity:1;visibility:visible}
+    .greet-card{position:relative;width:min(440px,100%);max-height:calc(100dvh - 40px);overflow:auto;text-align:center;background:#fff;border-radius:28px;padding:44px 32px 32px;box-shadow:0 30px 80px #0007;transform:translateY(24px) scale(.94);transition:transform .45s cubic-bezier(.2,.8,.2,1)}
+    .greet.open .greet-card{transform:none}
+    .greet-card:before{content:"";position:absolute;left:0;right:0;top:0;height:8px;background:linear-gradient(90deg,var(--blue) 0 48%,var(--pink) 48% 76%,var(--yellow) 76%)}
+    .greet-emoji{width:92px;height:92px;margin:0 auto 18px;border-radius:50%;display:grid;place-items:center;font-size:48px;background:radial-gradient(circle,#FCEBFA,#E7F0FF);box-shadow:0 10px 28px #1E5FE822;animation:greetPop 2.4s ease-in-out infinite}
+    @keyframes greetPop{0%,100%{transform:scale(1) rotate(0)}50%{transform:scale(1.08) rotate(-4deg)}}
+    .greet-card h2{font-size:clamp(24px,5vw,30px);margin:10px 0 12px;color:var(--navy)}
+    .greet-card p{margin:0 0 24px;color:var(--muted);font-size:15px}
+    .greet-sign{display:block;margin:-10px 0 22px;font-size:12px;font-weight:800;color:var(--blue)}
+    .greet-x{position:absolute;right:14px;top:20px;width:38px;height:38px;border:0;border-radius:50%;background:var(--soft);color:var(--muted);font-size:22px;line-height:1;transition:background .2s,color .2s,transform .2s}
+    .greet-x:hover{background:var(--pink);color:#fff;transform:rotate(90deg)}
+    .greet button:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+
     /* ===== LIPUTAN MEDIA ===== */
     .news-card{display:grid;grid-template-columns:.95fr 1.05fr;background:#fff;border:1px solid var(--line);border-radius:26px;overflow:hidden;box-shadow:0 8px 28px #173D7712;transition:box-shadow .3s,transform .3s}
     .news-card:hover{box-shadow:var(--shadow)}
@@ -648,7 +664,7 @@
 
     <section class="section" id="liputan">
       <div class="container">
-        <div class="section-head"><div class="kicker">Liputan media</div><h2>Kabar Berita.</h2><p>Kegiatan bakti sosial kami di Pekanbaru mendapat liputan dari media lokal.</p></div>
+        <div class="section-head"><div class="kicker">Liputan media</div><h2>UT PRIDE diberitakan.</h2><p>Kegiatan bakti sosial kami di Pekanbaru mendapat liputan dari media lokal.</p></div>
         <article class="news-card">
           <a class="news-thumb" href="https://www.riaukepri.com/2026/11/22/kumpulan-mahasiswa-ut-pride-pku-gelar-bakti-sosial-di-panti-asuhan-as-salaam-nur-hidayah-pekanbaru-wujudkan-kepedulian-dan-solidaritas-mahasiswa/" target="_blank" rel="noopener" aria-label="Buka berita di Riaukepri.com" tabindex="-1">
             <span class="news-source"><i></i>Riaukepri.com</span>
@@ -754,6 +770,18 @@
   </footer>
 
   <button id="toTop" type="button" aria-label="Kembali ke atas"><span aria-hidden="true">↑</span></button>
+
+  <div class="greet" id="greetPop" role="dialog" aria-modal="true" aria-labelledby="greetTitle" hidden>
+    <div class="greet-card">
+      <button class="greet-x" type="button" id="greetX" aria-label="Tutup ucapan">&times;</button>
+      <div class="greet-emoji" id="greetEmoji" aria-hidden="true"></div>
+      <div class="kicker" id="greetKicker"></div>
+      <h2 id="greetTitle"></h2>
+      <p id="greetMsg"></p>
+      <span class="greet-sign">— Keluarga Besar UT PRIDE</span>
+      <button class="btn" type="button" id="greetOk"></button>
+    </div>
+  </div>
 
   <script>
     // =====================================================================
@@ -1009,6 +1037,62 @@
         if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) (dx < 0 ? next : prev)();
         x0 = null;
       }, {passive:true});
+    })();
+
+    // =====================================================================
+    // POP UP UCAPAN — data diambil dari server (api/ucapan.php), diatur lewat admin/
+    // Tes cepat tanpa menunggu tanggalnya: buka web dengan  ?popup=ID_UCAPAN
+    // =====================================================================
+    (() => {
+      const pop = document.getElementById("greetPop");
+      const $ = id => document.getElementById(id);
+      const preview = new URLSearchParams(location.search).get("popup");
+
+      fetch("api/ucapan.php" + (preview ? "?preview=" + encodeURIComponent(preview) : ""), {cache: "no-store"})
+        .then(r => r.ok ? r.json() : null)
+        .then(d => { if (d && d.ucapan) tampil(d.ucapan, d.tahun); })
+        .catch(() => {});   // server/PHP tidak tersedia -> diam saja
+
+      function tampil(u, tahun) {
+        // sudah pernah ditampilkan di browser ini? (dilewati saat mode tes)
+        const key = `utpride-ucapan-${u.id}-${tahun}-${u.rev || 0}`;
+        if (!preview) { try { if (localStorage.getItem(key)) return; } catch (e) {} }
+
+        $("greetEmoji").textContent = u.emoji || "🎉";
+        $("greetKicker").textContent = "Ucapan dari UT PRIDE";
+        $("greetTitle").textContent = u.judul;
+        $("greetMsg").textContent = u.pesan;
+        $("greetOk").textContent = u.tombol || "Terima kasih";
+
+        let lastFocus = null;
+        const close = () => {
+          pop.classList.remove("open");
+          document.body.style.overflow = "";
+          setTimeout(() => { pop.hidden = true; }, 360);
+          if (lastFocus && lastFocus.focus) lastFocus.focus();
+        };
+        const open = () => {
+          lastFocus = document.activeElement;
+          pop.hidden = false;
+          document.body.style.overflow = "hidden";
+          requestAnimationFrame(() => requestAnimationFrame(() => { pop.classList.add("open"); $("greetOk").focus(); }));
+          if (!preview) { try { localStorage.setItem(key, "1"); } catch (e) {} }
+        };
+
+        $("greetX").addEventListener("click", close);
+        $("greetOk").addEventListener("click", close);
+        pop.addEventListener("click", e => { if (e.target === pop) close(); });
+        addEventListener("keydown", e => {
+          if (pop.hidden) return;
+          if (e.key === "Escape") close();
+          else if (e.key === "Tab") {   // fokus tetap di dalam pop up
+            const a = $("greetX"), z = $("greetOk");
+            if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); }
+            else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+          }
+        });
+        setTimeout(open, 700);
+      }
     })();
 
     // ===== V2: EFEK TAMBAHAN =====
